@@ -29,7 +29,7 @@ from open_webui.models.config import Config
 from open_webui.models.groups import Groups
 from open_webui.models.memories import Memories
 from open_webui.models.messages import Message, Messages
-from open_webui.models.notes import NotePageConflict, Notes, get_content_files, get_page, matching_page
+from open_webui.models.notes import NoteAiLocked, NotePageConflict, Notes, get_content_files, get_page, matching_page
 from open_webui.models.users import UserModel, Users, UserSettings
 from open_webui.retrieval.utils import filter_source_metadata, get_content_from_url
 from open_webui.retrieval.vector.async_client import ASYNC_VECTOR_DB_CLIENT
@@ -72,7 +72,7 @@ from open_webui.socket.main import close_changed_note_documents, sio
 from open_webui.tools.visualizations import render_visualization  # noqa: F401 — re-exported
 from open_webui.tools.knowledge_fs import kb_exec  # noqa: F401 — re-exported
 from open_webui.utils.access_control.files import has_access_to_note_files
-from open_webui.utils.access_control.notes import has_note_access
+from open_webui.utils.access_control.notes import has_note_access, is_ai_locked
 from open_webui.utils.chat_id import is_saved_chat_id
 from open_webui.utils.json_codec import JSONCodec
 from open_webui.utils.notifications import notify_target
@@ -1387,6 +1387,7 @@ async def view_note(
                 ],
                 'updated_at': note.updated_at,
                 'created_at': note.created_at,
+                'locked': is_ai_locked(note),
             },
             ensure_ascii=False,
         )
@@ -1460,6 +1461,7 @@ async def replace_note_content(
     Update an existing note by replacing the whole markdown content, exact text, or character ranges.
 
     Read the note with view_note before editing. If it changes meanwhile, read it again before retrying.
+    If view_note returns locked: true, do not call this tool; propose the text in the chat instead.
     Prefer "replace_text" when only part of the note changes. Supply either find or start/end, not both.
     find is non-empty, literal, and case-sensitive.
     Text matches are non-overlapping. Multiple matches require a 0-indexed occurrence or replace_all=true;
@@ -1499,6 +1501,10 @@ async def replace_note_content(
         user_id = __user__.get('id')
         if __user__.get('role') != 'admin' and not await has_note_access(user_id, note, 'write'):
             return JSONCodec.dumps({'error': 'Write access denied', 'code': 'write_access_denied'})
+
+        # AI lock binds everyone, admins included.
+        if is_ai_locked(note):
+            return JSONCodec.dumps({'error': 'Note is locked against AI edits', 'code': 'note_locked'})
 
         page = get_page(note.data, page_id)
         page_id = page['id']
@@ -1677,7 +1683,7 @@ async def replace_note_content(
         ):
             return JSONCodec.dumps({'error': 'Cannot attach files you cannot access'})
         form = NoteUpdateForm(**update_data)
-        updated_note = await Notes.update_note_by_id(note_id, form)
+        updated_note = await Notes.update_note_by_id(note_id, form, reject_ai_locked=True)
 
         if not updated_note:
             return JSONCodec.dumps({'error': 'Failed to update note', 'code': 'update_failed'})
@@ -1698,6 +1704,8 @@ async def replace_note_content(
             },
             ensure_ascii=False,
         )
+    except NoteAiLocked as e:
+        return JSONCodec.dumps({'error': str(e), 'code': 'note_locked'})
     except NotePageConflict as e:
         return JSONCodec.dumps({'error': str(e), 'code': 'page_conflict'})
     except Exception as e:

@@ -39,6 +39,10 @@ class NotePageConflict(ValueError):
     pass
 
 
+class NoteAiLocked(ValueError):
+    pass
+
+
 class NotePageOperation(BaseModel):
     action: Literal['create', 'rename', 'duplicate', 'reorder', 'move', 'delete']
     page_id: str | None = None
@@ -788,8 +792,14 @@ class NoteTable:
             ]
 
     async def update_note_by_id(
-        self, id: str, form_data: NoteUpdateForm, db: Optional[AsyncSession] = None
+        self,
+        id: str,
+        form_data: NoteUpdateForm,
+        db: Optional[AsyncSession] = None,
+        reject_ai_locked: bool = False,
     ) -> Optional[NoteModel]:
+        from open_webui.utils.access_control.notes import is_ai_locked
+
         changes = form_data.model_dump(exclude_unset=True)
         incoming = changes.get('data') or {}
         if 'pages' in incoming or 'pages_revision' in incoming:
@@ -801,6 +811,9 @@ class NoteTable:
                 note = result.scalars().first()
                 if not note:
                     return None
+                # Checked inside the CAS loop, so a lock set after the caller's check still wins.
+                if reject_ai_locked and is_ai_locked(note):
+                    raise NoteAiLocked('Note is locked against AI edits')
                 previous_updated_at = note.updated_at
                 data = normalize_pages(sanitize_note_data(note.data), note.title)
                 if form_data.page_operation:
