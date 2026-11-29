@@ -443,6 +443,21 @@ async def get_note_by_id(
     )
 
 
+def note_chat_system_prompt(note) -> str:
+    prompt = (
+        f'CONTEXT:\nCurrent note id: {note.id}\n'
+        'This chat is attached to the current note.\n'
+        'For edit requests like make this concise, rewrite, enhance, shorten, or update: call view_note then replace_note_content.\n'
+        'Do not say an edit is done unless replace_note_content succeeds.'
+    )
+    if is_ai_locked(note):
+        prompt += (
+            '\nThis note is locked against AI edits. '
+            'Do not attempt to modify it; provide proposed text in the chat instead.'
+        )
+    return prompt
+
+
 @router.get('/{id}/chat', response_model=ChatResponse)
 async def get_note_chat_by_id(
     request: Request,
@@ -469,12 +484,7 @@ async def get_note_chat_by_id(
             del params['note_id']
             changed = True
 
-        system = (
-            f'CONTEXT:\nCurrent note id: {note.id}\n'
-            'This chat is attached to the current note.\n'
-            'For edit requests like make this concise, rewrite, enhance, shorten, or update: call view_note then replace_note_content.\n'
-            'Do not say an edit is done unless replace_note_content succeeds.'
-        )
+        system = note_chat_system_prompt(note)
         if params.get('system') != system:
             params['system'] = system
             changed = True
@@ -495,14 +505,7 @@ async def get_note_chat_by_id(
                 'id': chat_id,
                 'title': 'Chat',
                 'models': [''],
-                'params': {
-                    'system': (
-                        f'CONTEXT:\nCurrent note id: {note.id}\n'
-                        'This chat is attached to the current note.\n'
-                        'For edit requests like make this concise, rewrite, enhance, shorten, or update: call view_note then replace_note_content.\n'
-                        'Do not say an edit is done unless replace_note_content succeeds.'
-                    )
-                },
+                'params': {'system': note_chat_system_prompt(note)},
                 'history': {'messages': {}, 'currentId': None},
                 'messages': [],
                 'tags': [],
@@ -544,12 +547,7 @@ async def get_note_chats_by_id(
             del params['note_id']
             changed = True
 
-        system = (
-            f'CONTEXT:\nCurrent note id: {note.id}\n'
-            'This chat is attached to the current note.\n'
-            'For edit requests like make this concise, rewrite, enhance, shorten, or update: call view_note then replace_note_content.\n'
-            'Do not say an edit is done unless replace_note_content succeeds.'
-        )
+        system = note_chat_system_prompt(note)
         if params.get('system') != system:
             params['system'] = system
             changed = True
@@ -587,14 +585,7 @@ async def create_note_chat_by_id(
                 'id': chat_id,
                 'title': 'Chat',
                 'models': [''],
-                'params': {
-                    'system': (
-                        f'CONTEXT:\nCurrent note id: {note.id}\n'
-                        'This chat is attached to the current note.\n'
-                        'For edit requests like make this concise, rewrite, enhance, shorten, or update: call view_note then replace_note_content.\n'
-                        'Do not say an edit is done unless replace_note_content succeeds.'
-                    )
-                },
+                'params': {'system': note_chat_system_prompt(note)},
                 'history': {'messages': {}, 'currentId': None},
                 'messages': [],
                 'tags': [],
