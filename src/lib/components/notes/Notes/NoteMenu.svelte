@@ -1,5 +1,6 @@
 <script lang="ts">
 	import LockClosed from '$lib/components/icons/LockClosed.svelte';
+	import Lock from '$lib/components/icons/Lock.svelte';
 	import { getContext } from 'svelte';
 
 	import Dropdown from '$lib/components/common/Dropdown.svelte';
@@ -28,6 +29,9 @@
 
 	export let onDownload = (type) => {};
 	export let onAccess: (() => void) | null = null;
+	/** Null hides the AI lock toggle (owner or admin only). */
+	export let onToggleAiLock: (() => void) | null = null;
+	export let aiLocked = false;
 	export let onRename: (() => void) | null = null;
 	export let onMove: ((folderId: string | null) => void) | null = null;
 	/** The note's current folder, for the Move submenu. */
@@ -66,6 +70,19 @@
 				>
 					<LockClosed className="size-3.5" />
 					<div class="flex items-center">{$i18n.t('Access')}</div>
+				</button>
+			{/if}
+
+			{#if onToggleAiLock}
+				<button
+					type="button"
+					class="select-none flex h-[1.6875rem] w-full cursor-pointer items-center gap-2 rounded-xl bg-transparent px-2 text-[0.8125rem] hover:text-base-900 dark:hover:text-base-100"
+					on:click={() => onToggleAiLock?.()}
+				>
+					<Lock className="size-3.5" />
+					<div class="flex items-center">
+						{aiLocked ? $i18n.t('Unlock for AI edits') : $i18n.t('Lock against AI edits')}
+					</div>
 				</button>
 			{/if}
 

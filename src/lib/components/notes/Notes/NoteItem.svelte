@@ -25,6 +25,7 @@
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import EllipsisHorizontal from '$lib/components/icons/EllipsisHorizontal.svelte';
 	import GarbageBin from '$lib/components/icons/GarbageBin.svelte';
+	import Lock from '$lib/components/icons/Lock.svelte';
 	import NoteMenu from './NoteMenu.svelte';
 
 	const i18n = getContext<typeof import('$lib/i18n').default>('i18n');
@@ -163,6 +164,18 @@
 					{note.title}
 				</a>
 			</Tooltip>
+
+			{#if note?.meta?.ai_lock?.locked === true}
+				<Tooltip content={$i18n.t('Locked against AI edits')} className="flex shrink-0">
+					<span
+						class="flex text-base-400 dark:text-base-500"
+						role="img"
+						aria-label={$i18n.t('Locked against AI edits')}
+					>
+						<Lock className="size-3" />
+					</span>
+				</Tooltip>
+			{/if}
 
 			{#if showFolder && folder}
 				<span

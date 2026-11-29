@@ -83,7 +83,8 @@
 		updateNotePages,
 		updateNoteAccessGrants,
 		toggleNotePinnedStatusById,
-		getPinnedNoteList
+		getPinnedNoteList,
+		setNoteAiLock
 	} from '$lib/apis/notes';
 	import { deleteChatById } from '$lib/apis/chats';
 	import { refreshFolderChatLists } from '$lib/stores/chatList';
@@ -104,6 +105,7 @@
 	import ArrowUturnLeft from '../icons/ArrowUturnLeft.svelte';
 	import ArrowUturnRight from '../icons/ArrowUturnRight.svelte';
 	import Sidebar from '../icons/Sidebar.svelte';
+	import Lock from '../icons/Lock.svelte';
 
 	export let id: null | string = null;
 	let noteRoot: HTMLDivElement;
@@ -357,6 +359,25 @@
 		if (comment_id)
 			currentNoteComments = { resource_type: 'note', resource_id: note.id, comment_id };
 	}
+	$: aiLocked = note?.meta?.ai_lock?.locked === true;
+	$: canManageAiLock = !!note && (note.user_id === $user?.id || $user?.role === 'admin');
+	const toggleAiLockHandler = async () => {
+		if (!note) return;
+		const noteId = note.id;
+		const res = await setNoteAiLock(localStorage.token, noteId, !aiLocked).catch((error) => {
+			toast.error(`${error}`);
+			return null;
+		});
+		if (!res || note?.id !== noteId) return;
+		note.meta = res.meta;
+		if (res.updated_at) note.updated_at = res.updated_at;
+		toast.success(
+			res.meta?.ai_lock?.locked
+				? $i18n.t('Note locked against AI edits')
+				: $i18n.t('Note unlocked for AI edits')
+		);
+	};
+
 	$: if (currentNoteComments && (!commentsEnabled || currentNoteComments.resource_id !== note?.id))
 		currentNoteComments = null;
 	// Editable notes comment from the formatting toolbar instead of the floating selection button.
@@ -1041,6 +1062,9 @@ ${content}
 		if (_note.data?.pages) mergePages(_note.data.pages, _note.data.pages_revision);
 		if (_note.access_grants) note.access_grants = _note.access_grants;
 		if (_note.title && !titleInputFocused && !debounceTimeout) note.title = _note.title;
+		// Stale events must not undo a newer AI lock toggle.
+		if (_note.meta !== undefined && (_note.updated_at ?? 0) >= (note.updated_at ?? 0))
+			note.meta = _note.meta;
 
 		if (_note.updated_at) note.updated_at = _note.updated_at;
 	};
@@ -1279,6 +1303,18 @@ ${content}
 									{/if}
 								{/if}
 
+								{#if aiLocked}
+									<Tooltip content={$i18n.t('Locked against AI edits')}>
+										<div
+											class="flex items-center p-1 text-base-500 dark:text-base-400"
+											aria-label={$i18n.t('Locked against AI edits')}
+											role="img"
+										>
+											<Lock className="size-4" />
+										</div>
+									</Tooltip>
+								{/if}
+
 								{#if commentsEnabled}
 									<Dropdown
 										show={!!currentNoteComments}
@@ -1314,6 +1350,8 @@ ${content}
 									showAutoFormat={note?.write_access ?? false}
 									onUploadFiles={note?.write_access ? uploadNoteFilesHandler : null}
 									folderId={note?.folder_id}
+									{aiLocked}
+									onToggleAiLock={canManageAiLock ? toggleAiLockHandler : null}
 									onMove={note?.user_id === $user?.id ? moveHandler : null}
 									onDownload={(type) => {
 										downloadHandler(type);

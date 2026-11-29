@@ -395,6 +395,22 @@ export const updateNoteById = async (
 	return res;
 };
 
+/** Owner or admin only. The server fills ai_lock.by and ai_lock.at. */
+export const setNoteAiLock = async (token: string, id: string, locked: boolean) => {
+	const res = await fetch(`${WEBUI_API_BASE_URL}/notes/${id}/update`, {
+		method: 'POST',
+		headers: {
+			Accept: 'application/json',
+			'Content-Type': 'application/json',
+			authorization: `Bearer ${token}`
+		},
+		body: JSON.stringify({ meta: { ai_lock: { locked } } })
+	});
+	const json = await res.json().catch(() => null);
+	if (!res.ok) throw json?.detail ?? 'Failed to update AI lock';
+	return json;
+};
+
 export const updateNoteAccessGrants = async (token: string, id: string, accessGrants: any[]) => {
 	let error = null;
 
