@@ -38,7 +38,7 @@ from open_webui.utils.access_control import (
 )
 from open_webui.utils.access_control.files import has_access_to_note_files
 from open_webui.utils.access_control.folders import has_folder_move_access, has_folder_write_access
-from open_webui.utils.access_control.notes import has_note_access
+from open_webui.utils.access_control.notes import build_ai_lock, has_note_access, is_ai_locked
 from open_webui.utils.auth import get_admin_user, get_verified_user
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -350,6 +350,21 @@ async def update_note_tag_color(
 # Create New Note
 
 
+def resolve_ai_lock_meta(meta: Optional[dict], note, user) -> Optional[dict]:
+    """Rebuild a client-supplied meta.ai_lock server-side. note is None on create (creator is owner)."""
+    if not isinstance(meta, dict) or 'ai_lock' not in meta:
+        return meta
+    if note is not None and note.user_id != user.id and user.role != 'admin':
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail='Only the owner or an admin can change the AI lock',
+        )
+    try:
+        return {**meta, 'ai_lock': build_ai_lock(meta['ai_lock'], user.id)}
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
 @router.post('/create', response_model=Optional[NoteModel])
 async def create_new_note(
     request: Request,
@@ -373,6 +388,9 @@ async def create_new_note(
 
     if not await has_access_to_note_files(None, get_note_files(form_data.data), user, db=db):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.DEFAULT())
+
+    # The creator is the owner; never trust client-supplied lock metadata.
+    form_data.meta = resolve_ai_lock_meta(form_data.meta, None, user)
 
     try:
         note = await Notes.insert_new_note(user.id, form_data, db=db)
@@ -612,6 +630,8 @@ async def update_note_by_id(
 
     if user.role != 'admin' and not await has_note_access(user.id, note, 'write', db):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.DEFAULT())
+
+    form_data.meta = resolve_ai_lock_meta(form_data.meta, note, user)
 
     if form_data.data and not await has_access_to_note_files(
         note, get_content_files(form_data.data.get('content')), user, db=db
