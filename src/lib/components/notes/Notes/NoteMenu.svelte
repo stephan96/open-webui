@@ -73,19 +73,6 @@
 				</button>
 			{/if}
 
-			{#if onToggleAiLock}
-				<button
-					type="button"
-					class="select-none flex h-[1.6875rem] w-full cursor-pointer items-center gap-2 rounded-xl bg-transparent px-2 text-[0.8125rem] hover:text-base-900 dark:hover:text-base-100"
-					on:click={() => onToggleAiLock?.()}
-				>
-					<Lock className="size-3.5" />
-					<div class="flex items-center">
-						{aiLocked ? $i18n.t('Unlock for AI edits') : $i18n.t('Lock against AI edits')}
-					</div>
-				</button>
-			{/if}
-
 			{#if onRename}
 				<button
 					type="button"
@@ -247,6 +234,19 @@
 						<Pin className="size-3.5" />
 						<div class="flex items-center">{$i18n.t('Pin to Sidebar')}</div>
 					{/if}
+				</button>
+			{/if}
+
+			{#if onToggleAiLock}
+				<button
+					type="button"
+					class="select-none flex h-[1.6875rem] w-full cursor-pointer items-center gap-2 rounded-xl bg-transparent px-2 text-[0.8125rem] hover:text-base-900 dark:hover:text-base-100"
+					on:click={() => onToggleAiLock?.()}
+				>
+					<Lock className="size-3.5" />
+					<div class="flex items-center">
+						{aiLocked ? $i18n.t('Unlock for AI edits') : $i18n.t('Lock against AI edits')}
+					</div>
 				</button>
 			{/if}
 
